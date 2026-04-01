@@ -1,0 +1,314 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+-- GUI ROOT
+local screenGui = Instance.new("ScreenGui")
+screenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+screenGui.ResetOnSpawn = false
+
+-- MAIN FRAME
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 260, 0, 420)
+mainFrame.Position = UDim2.new(0, 10, 0, 10)
+mainFrame.BackgroundColor3 = Color3.fromRGB(0,0,0)
+mainFrame.BorderColor3 = Color3.fromRGB(120,0,0)
+mainFrame.Active = true
+mainFrame.Draggable = true
+mainFrame.Parent = screenGui
+
+-- MINIMIZED FRAME
+local miniFrame = Instance.new("Frame")
+miniFrame.Size = UDim2.new(0, 200, 0, 40)
+miniFrame.Position = mainFrame.Position
+miniFrame.BackgroundColor3 = Color3.fromRGB(0,0,0)
+miniFrame.BorderColor3 = Color3.fromRGB(120,0,0)
+miniFrame.Visible = false
+miniFrame.Active = true
+miniFrame.Draggable = true
+miniFrame.Parent = screenGui
+
+local miniLabel = Instance.new("TextLabel")
+miniLabel.Size = UDim2.new(1,0,1,0)
+miniLabel.Text = "Aim Assist (verz)"
+miniLabel.TextColor3 = Color3.fromRGB(255,255,255)
+miniLabel.BackgroundTransparency = 1
+miniLabel.Parent = miniFrame
+
+local restoreButton = Instance.new("TextButton")
+restoreButton.Size = UDim2.new(0,40,1,0)
+restoreButton.Position = UDim2.new(1,-40,0,0)
+restoreButton.Text = "+"
+restoreButton.BackgroundColor3 = Color3.fromRGB(0,0,0)
+restoreButton.TextColor3 = Color3.fromRGB(120,0,0)
+restoreButton.Parent = miniFrame
+
+-- HELPERS
+local function createButton(text,y)
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(0,220,0,28)
+	b.Position = UDim2.new(0,20,0,y)
+	b.Text = text
+	b.BackgroundColor3 = Color3.fromRGB(0,0,0)
+	b.TextColor3 = Color3.fromRGB(255,255,255)
+	b.BorderColor3 = Color3.fromRGB(120,0,0)
+	b.Parent = mainFrame
+	return b
+end
+
+local function createBox(placeholder,y)
+	local b = Instance.new("TextBox")
+	b.Size = UDim2.new(0,220,0,28)
+	b.Position = UDim2.new(0,20,0,y)
+	b.PlaceholderText = placeholder
+	b.BackgroundColor3 = Color3.fromRGB(0,0,0)
+	b.TextColor3 = Color3.fromRGB(255,255,255)
+	b.BorderColor3 = Color3.fromRGB(120,0,0)
+	b.Parent = mainFrame
+	return b
+end
+
+local function createLabel(text,y)
+	local l = Instance.new("TextLabel")
+	l.Size = UDim2.new(0,220,0,25)
+	l.Position = UDim2.new(0,20,0,y)
+	l.Text = text
+	l.BackgroundTransparency = 1
+	l.TextColor3 = Color3.fromRGB(255,255,255)
+	l.Parent = mainFrame
+	return l
+end
+
+-- TOP BUTTONS
+local closeButton = Instance.new("TextButton")
+closeButton.Size = UDim2.new(0,30,0,28)
+closeButton.Position = UDim2.new(0,220,0,5)
+closeButton.Text = "X"
+closeButton.TextColor3 = Color3.fromRGB(120,0,0)
+closeButton.BackgroundColor3 = Color3.fromRGB(0,0,0)
+closeButton.Parent = mainFrame
+
+local minimizeButton = Instance.new("TextButton")
+minimizeButton.Size = UDim2.new(0,30,0,28)
+minimizeButton.Position = UDim2.new(0,185,0,5)
+minimizeButton.Text = "-"
+minimizeButton.TextColor3 = Color3.fromRGB(120,0,0)
+minimizeButton.BackgroundColor3 = Color3.fromRGB(0,0,0)
+minimizeButton.Parent = mainFrame
+
+-- BUTTONS
+local toggleButton = createButton("Aim Assist: OFF",40)
+local wallToggle = createButton("Wall Check: ON",75)
+local teamToggle = createButton("Team Check: ON",110)
+local priorityToggle = createButton("Priority: HEAD",145)
+local fovLockToggle = createButton("FOV Lock: CENTER",180)
+
+-- INPUTS
+local distanceBox = createBox("Distance (default 500)",215)
+local fovBox = createBox("Aim FOV (30-120)",250)
+local camFovBox = createBox("Camera FOV",285)
+
+-- STATS
+local statsLabel = createLabel("Kills: 0 | Deaths: 0 | KDR: 0",320)
+local resetStats = createButton("Reset Stats",350)
+
+-- STATE
+local enabled = false
+local wallCheckEnabled = true
+local teamCheckEnabled = true
+local priority = "Head"
+local fovLocked = true
+
+local maxDistance = 500
+local aimFOV = 60
+local defaultFOV = Camera.FieldOfView
+
+local kills = 0
+local deaths = 0
+
+-- CROSSHAIR "+"
+local crosshair = Instance.new("Frame")
+crosshair.Size = UDim2.new(0,12,0,12)
+crosshair.Position = UDim2.new(0.5,-6,0.45,-6)
+crosshair.BackgroundTransparency = 1
+crosshair.Parent = screenGui
+
+local function line(x,y,w,h)
+	local f = Instance.new("Frame")
+	f.Size = UDim2.new(0,w,0,h)
+	f.Position = UDim2.new(0,x,0,y)
+	f.BackgroundColor3 = Color3.new(1,1,1)
+	f.BorderSizePixel = 0
+	f.Parent = crosshair
+end
+
+line(5,0,2,12)
+line(0,5,12,2)
+
+-- FOV CIRCLE
+local fovCircle = Drawing.new("Circle")
+fovCircle.Visible = true
+fovCircle.Thickness = 1
+fovCircle.NumSides = 50
+fovCircle.Color = Color3.fromRGB(255,0,0)
+fovCircle.Transparency = 0.6
+
+-- BUTTON LOGIC
+toggleButton.MouseButton1Click:Connect(function()
+	enabled = not enabled
+	toggleButton.Text = enabled and "Aim Assist: ON" or "OFF"
+end)
+
+wallToggle.MouseButton1Click:Connect(function()
+	wallCheckEnabled = not wallCheckEnabled
+	wallToggle.Text = wallCheckEnabled and "Wall Check: ON" or "OFF"
+end)
+
+teamToggle.MouseButton1Click:Connect(function()
+	teamCheckEnabled = not teamCheckEnabled
+	teamToggle.Text = teamCheckEnabled and "Team Check: ON" or "OFF"
+end)
+
+priorityToggle.MouseButton1Click:Connect(function()
+	priority = (priority == "Head") and "Torso" or "Head"
+	priorityToggle.Text = "Priority: "..string.upper(priority)
+end)
+
+fovLockToggle.MouseButton1Click:Connect(function()
+	fovLocked = not fovLocked
+	fovLockToggle.Text = fovLocked and "FOV Lock: CENTER" or "FOV Lock: CURSOR"
+end)
+
+minimizeButton.MouseButton1Click:Connect(function()
+	mainFrame.Visible = false
+	miniFrame.Position = mainFrame.Position
+	miniFrame.Visible = true
+end)
+
+restoreButton.MouseButton1Click:Connect(function()
+	mainFrame.Position = miniFrame.Position
+	mainFrame.Visible = true
+	miniFrame.Visible = false
+end)
+
+closeButton.MouseButton1Click:Connect(function()
+	screenGui:Destroy()
+end)
+
+resetStats.MouseButton1Click:Connect(function()
+	kills = 0
+	deaths = 0
+end)
+
+-- INPUTS
+distanceBox.FocusLost:Connect(function()
+	local v = tonumber(distanceBox.Text)
+	if v then maxDistance = math.clamp(v,5,600) end
+end)
+
+fovBox.FocusLost:Connect(function()
+	local v = tonumber(fovBox.Text)
+	if v then aimFOV = math.clamp(v,30,120) end
+end)
+
+camFovBox.FocusLost:Connect(function()
+	local v = tonumber(camFovBox.Text)
+	Camera.FieldOfView = v or defaultFOV
+end)
+
+-- TEAM DETECTION
+local function teamsExist()
+	local t = {}
+	for _,p in pairs(Players:GetPlayers()) do
+		if p.Team then t[p.Team]=true end
+	end
+	return next(t) ~= nil
+end
+
+-- HIGHLIGHTS
+local function updateHighlights()
+	for _,p in ipairs(Players:GetPlayers()) do
+		if p ~= LocalPlayer then
+			local c = p.Character
+			if c then
+				local h = c:FindFirstChild("Highlight") or Instance.new("Highlight",c)
+				if not teamsExist() then
+					h.FillColor = Color3.fromRGB(255,0,0)
+				else
+					h.FillColor = (p.Team == LocalPlayer.Team) and Color3.fromRGB(255,255,255) or Color3.fromRGB(255,0,0)
+				end
+			end
+		end
+	end
+end
+
+-- TARGETING
+local function getTarget()
+	local best,shortest = nil,math.huge
+	local mouse = UserInputService:GetMouseLocation()
+
+	for _,p in ipairs(Players:GetPlayers()) do
+		if p ~= LocalPlayer then
+			local c = p.Character
+			local hum = c and c:FindFirstChild("Humanoid")
+
+			if hum then
+				if teamCheckEnabled and teamsExist() and p.Team == LocalPlayer.Team then continue end
+
+				local part = c:FindFirstChild(priority=="Head" and "Head" or "HumanoidRootPart")
+				if part then
+					local dist3D = (part.Position-Camera.CFrame.Position).Magnitude
+					if dist3D > maxDistance then continue end
+
+					local v,onScreen = Camera:WorldToViewportPoint(part.Position)
+					local screenPos = Vector2.new(v.X,v.Y)
+
+					local ref = fovLocked and Vector2.new(Camera.ViewportSize.X/2,Camera.ViewportSize.Y/2) or mouse
+					local dist2D = (screenPos - ref).Magnitude
+
+					if onScreen and dist2D < aimFOV then
+						if dist2D < shortest then
+							shortest = dist2D
+							best = part
+						end
+					end
+				end
+			end
+		end
+	end
+	return best
+end
+
+-- DEATH TRACK
+LocalPlayer.CharacterAdded:Connect(function(char)
+	local hum = char:WaitForChild("Humanoid")
+	hum.Died:Connect(function()
+		deaths += 1
+	end)
+end)
+
+-- LOOP
+RunService.RenderStepped:Connect(function()
+	updateHighlights()
+
+	local mouse = UserInputService:GetMouseLocation()
+	local center = Vector2.new(Camera.ViewportSize.X/2,Camera.ViewportSize.Y/2)
+	local pos = fovLocked and center or mouse
+
+	fovCircle.Position = pos
+	fovCircle.Radius = aimFOV
+
+	local kdr = deaths == 0 and kills or (kills/deaths)
+	statsLabel.Text = "Kills: "..kills.." | Deaths: "..deaths.." | KDR: "..string.format("%.2f",kdr)
+
+	if not enabled then return end
+
+	local target = getTarget()
+	if target then
+		local cf = CFrame.new(Camera.CFrame.Position,target.Position)
+		Camera.CFrame = Camera.CFrame:Lerp(cf,0.07)
+	end
+end)
